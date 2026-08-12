@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ChatPulse | Real-Time Messaging & Live Chat</title>
+  <meta name="description" content="Connect and chat in real-time with logged-in users. Private 1-on-1 messaging, typing indicators, and instant public lounge.">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="chat.css">
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body class="dark-theme">
+
+  <!-- ==================== APP MAIN CONTAINER ==================== -->
+  <div class="chat-app-wrapper">
+
+    <!-- SIDEBAR -->
+    <aside class="chat-sidebar" id="chatSidebar">
+      <!-- Sidebar Header -->
+      <div class="sidebar-header">
+        <a href="index.html" class="app-brand">
+          <div class="brand-logo"><i class="fa-solid fa-comments"></i></div>
+          <div class="brand-info">
+            <span class="brand-name">ChatPulse</span>
+            <span class="brand-badge">LIVE</span>
+          </div>
+        </a>
+
+        <div class="user-quick-profile" id="userQuickProfile" onclick="openProfileModal()">
+          <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=guest" id="currentUserAvatar" alt="Profile Avatar" class="user-avatar-sm">
+          <div class="user-meta">
+            <span class="user-name" id="currentUserName">Guest User</span>
+            <span class="user-status-text" id="currentUserStatus"><i class="fa-solid fa-circle online-dot"></i> Online</span>
+          </div>
+          <button class="icon-btn-sm" title="Log Out" onclick="event.stopPropagation(); handleLogout();"><i class="fa-solid fa-right-from-bracket"></i></button>
+        </div>
+      </div>
+
+      <!-- Search & Filter Bar -->
+      <div class="sidebar-search">
+        <div class="search-input-wrap">
+          <i class="fa-solid fa-magnifying-glass search-icon"></i>
+          <input type="text" id="userSearchInput" placeholder="Search people or messages..." oninput="filterUsersList()">
+        </div>
+      </div>
+
+      <!-- Channel Switch Tabs -->
+      <div class="sidebar-tabs">
+        <button class="tab-chip active" id="tabPrivate" onclick="switchChannelTab('private')">
+          <i class="fa-solid fa-user-group"></i> Direct Messages
+        </button>
+        <button class="tab-chip" id="tabGeneral" onclick="switchChannelTab('general')">
+          <i class="fa-solid fa-earth-americas"></i> Global Lounge
+        </button>
+      </div>
+
+      <!-- Users & Conversations List -->
+      <div class="conversations-list" id="conversationsList">
+        <!-- Dynamic User List Items rendered via chat.js -->
+        <div class="loading-spinner-box">
+          <i class="fa-solid fa-circle-notch fa-spin"></i> Loading contacts...
+        </div>
+      </div>
+
+      <!-- Quick Action Footer -->
+      <div class="sidebar-footer">
+        <button class="btn-sound-toggle" id="btnSoundToggle" onclick="toggleChatSound()">
+          <i class="fa-solid fa-volume-high" id="soundIcon"></i> Sound ON
+        </button>
+        <button class="btn-auth-open" id="btnAuthOpen" onclick="openAuthModal()">
+          <i class="fa-solid fa-user-plus"></i> Account / Sign In
+        </button>
+      </div>
+    </aside>
+
+    <!-- CHAT MAIN AREA -->
+    <main class="chat-main-area" id="chatMainArea">
+      
+      <!-- CHAT HEADER -->
+      <header class="chat-header" id="chatHeader">
+        <button class="mobile-menu-btn" onclick="toggleMobileSidebar()"><i class="fa-solid fa-bars"></i></button>
+        
+        <div class="target-profile-info" id="targetProfileInfo">
+          <div class="avatar-wrap">
+            <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80" id="targetAvatar" class="user-avatar-md" alt="Avatar">
+            <span class="online-pulse-badge" id="targetStatusBadge"></span>
+          </div>
+          <div class="target-text-meta">
+            <div class="target-name-row">
+              <h3 id="targetName">Select a user to start chatting</h3>
+              <span class="role-badge" id="targetRole">General</span>
+            </div>
+            <span class="target-subtext" id="targetSubtext">Select any registered member from the sidebar to send a 1-on-1 private message.</span>
+          </div>
+        </div>
+
+        <div class="chat-header-actions">
+          <button class="header-action-btn" title="Toggle Theme (Dark/Light)" onclick="toggleAppTheme()"><i class="fa-solid fa-moon" id="themeHeaderIcon"></i></button>
+          <button class="header-action-btn call-action-btn" title="Voice Call" onclick="startCall('audio')"><i class="fa-solid fa-phone"></i></button>
+          <button class="header-action-btn call-action-btn" title="Video Call" onclick="startCall('video')"><i class="fa-solid fa-video"></i></button>
+          <button class="header-action-btn" title="Search Chat" onclick="toggleMessageSearch()"><i class="fa-solid fa-magnifying-glass"></i></button>
+        </div>
+      </header>
+
+      <!-- MESSAGE SEARCH BAR (COLLAPSIBLE) -->
+      <div class="msg-search-bar" id="msgSearchBar" style="display: none;">
+        <i class="fa-solid fa-magnifying-glass"></i>
+        <input type="text" id="msgSearchInput" placeholder="Search in this conversation..." oninput="filterCurrentMessages()">
+        <button class="btn-close-sm" onclick="toggleMessageSearch()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+
+      <!-- MESSAGES SCROLL CONTAINER -->
+      <div class="messages-container" id="messagesContainer">
+        <!-- Empty State Preview -->
+        <div class="welcome-empty-card" id="welcomeEmptyCard">
+          <div class="welcome-icon"><i class="fa-solid fa-paper-plane"></i></div>
+          <h2>Welcome to ChatPulse Live Chat!</h2>
+          <p>Choose a contact from the left sidebar to start a real-time conversation or enter the Global Lounge to chat with everyone.</p>
+          <div class="quick-demo-prompt">
+            <span>💡 <strong>Tip:</strong> Open this page in a second browser window or Incognito tab to test live real-time chatting between two accounts!</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- TYPING INDICATOR BANNER -->
+      <div class="typing-indicator-bar" id="typingIndicatorBar">
+        <div class="typing-dots">
+          <span></span><span></span><span></span>
+        </div>
+        <span id="typingText">Someone is typing...</span>
+      </div>
+
+      <!-- INPUT TOOLBAR & COMPOSER -->
+      <footer class="chat-input-area" id="chatInputArea">
+
+        <!-- Emoji Picker Drawer -->
+        <div class="emoji-picker-drawer" id="emojiDrawer" style="display: none;">
+          <div class="emoji-picker-header">
+            <span>Select Emoji</span>
+            <button class="emoji-close-btn" onclick="toggleEmojiDrawer()"><i class="fa-solid fa-xmark"></i></button>
+          </div>
+          <div class="emoji-grid">
+            <span onclick="insertEmoji('😊')">😊</span>
+            <span onclick="insertEmoji('😂')">😂</span>
+            <span onclick="insertEmoji('🔥')">🔥</span>
+            <span onclick="insertEmoji('👍')">👍</span>
+            <span onclick="insertEmoji('❤️')">❤️</span>
+            <span onclick="insertEmoji('🙌')">🙌</span>
+            <span onclick="insertEmoji('✨')">✨</span>
+            <span onclick="insertEmoji('🎉')">🎉</span>
+            <span onclick="insertEmoji('💻')">💻</span>
+            <span onclick="insertEmoji('🚀')">🚀</span>
+            <span onclick="insertEmoji('💬')">💬</span>
+            <span onclick="insertEmoji('😎')">😎</span>
+            <span onclick="insertEmoji('🤝')">🤝</span>
+            <span onclick="insertEmoji('⭐')">⭐</span>
+            <span onclick="insertEmoji('💡')">💡</span>
+            <span onclick="insertEmoji('🎯')">🎯</span>
+          </div>
+        </div>
+
+        <!-- Attachment Image Preview Box -->
+        <div class="attachment-preview-card" id="attachmentPreviewCard" style="display: none;">
+          <img id="attachedImgPreview" src="" alt="Attachment Preview">
+          <button class="remove-attach-btn" onclick="removeAttachment()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <!-- Form Composer -->
+        <form class="chat-composer-form" id="chatComposerForm" onsubmit="handleSendMessage(event)">
+          <input type="file" id="mediaFileInput" accept="image/*" style="display: none;" onchange="handleFileSelected(this)">
+          
+          <button type="button" class="composer-btn" title="Attach Image" onclick="document.getElementById('mediaFileInput').click()">
+            <i class="fa-solid fa-paperclip"></i>
+          </button>
+          
+          <button type="button" class="composer-btn" title="Insert Emoji" onclick="toggleEmojiDrawer()">
+            <i class="fa-solid fa-face-smile"></i>
+          </button>
+
+          <input type="text" id="messageInput" class="composer-input" placeholder="Type a message..." autocomplete="off" oninput="handleInputTyping()">
+
+          <button type="submit" class="send-message-btn" id="btnSendMessage" title="Send Message">
+            <i class="fa-solid fa-paper-plane"></i>
+          </button>
+        </form>
+      </footer>
+
+    </main>
+  </div>
+
+  <!-- ==================== AUTHENTICATION & LOGIN MODAL ==================== -->
+  <div class="modal-overlay" id="authModal">
+    <div class="modal-card glass-modal">
+      <button class="modal-close" onclick="closeAuthModal()"><i class="fa-solid fa-xmark"></i></button>
+      
+      <div class="auth-modal-header">
+        <div class="auth-brand-logo"><i class="fa-solid fa-comments"></i></div>
+        <h2>Welcome to ChatPulse</h2>
+        <p>Sign in to your account or register a new account to start chatting live!</p>
+      </div>
+
+      <!-- Alert Banner Message -->
+      <div id="authAlertMsg" class="auth-alert-box" style="display: none;"></div>
+
+      <!-- Quick Demo Users Selection -->
+      <div class="demo-users-section">
+        <span class="demo-label"><i class="fa-solid fa-bolt" style="color: #f59e0b;"></i> Quick 1-Click Instant Login:</span>
+        <div class="demo-buttons-grid">
+          <button type="button" class="demo-user-btn" onclick="quickLoginDemo('alex')">
+            <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80" alt="Alex">
+            <span>Alex Rivera</span>
+          </button>
+          <button type="button" class="demo-user-btn" onclick="quickLoginDemo('sarah')">
+            <img src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&auto=format&fit=crop&q=80" alt="Sarah">
+            <span>Sarah Jenkins</span>
+          </button>
+          <button type="button" class="demo-user-btn" onclick="quickLoginDemo('david')">
+            <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=80" alt="David">
+            <span>David Chen</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="auth-divider"><span>OR ENTER DETAILS</span></div>
+
+      <!-- Auth Form Tabs -->
+      <div class="auth-tabs">
+        <button class="auth-tab-btn active" id="authTabLogin" onclick="switchAuthTab('login')">Sign In</button>
+        <button class="auth-tab-btn" id="authTabSignup" onclick="switchAuthTab('signup')">New Account</button>
+      </div>
+
+      <!-- Sign In Form -->
+      <form id="loginForm" onsubmit="handleUserLogin(event)">
+        <div class="input-field-group">
+          <label>Username</label>
+          <div class="field-input-wrap">
+            <i class="fa-solid fa-user"></i>
+            <input type="text" id="loginUsername" placeholder="e.g. alex" required>
+          </div>
+        </div>
+
+        <div class="input-field-group">
+          <label>Password</label>
+          <div class="field-input-wrap">
+            <i class="fa-solid fa-lock"></i>
+            <input type="password" id="loginPassword" value="password123" placeholder="••••••••" required>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-auth-submit">
+          <i class="fa-solid fa-right-to-bracket"></i> Sign In to Chat
+        </button>
+      </form>
+
+      <!-- Registration Form -->
+      <form id="signupForm" style="display: none;" onsubmit="handleUserRegister(event)">
+        <div class="input-field-group">
+          <label>Username (Unique identifier)</label>
+          <div class="field-input-wrap">
+            <i class="fa-solid fa-at"></i>
+            <input type="text" id="regUsername" placeholder="e.g. john_doe" required>
+          </div>
+        </div>
+
+        <div class="input-field-group">
+          <label>Full Display Name</label>
+          <div class="field-input-wrap">
+            <i class="fa-solid fa-id-badge"></i>
+            <input type="text" id="regFullName" placeholder="e.g. John Doe" required>
+          </div>
+        </div>
+
+        <div class="input-field-group">
+          <label>Password</label>
+          <div class="field-input-wrap">
+            <i class="fa-solid fa-lock"></i>
+            <input type="password" id="regPassword" placeholder="Create password" required>
+          </div>
+        </div>
+
+        <div class="input-field-group">
+          <label>Status Bio / Tagline</label>
+          <div class="field-input-wrap">
+            <i class="fa-solid fa-quote-left"></i>
+            <input type="text" id="regStatusMsg" placeholder="e.g. Ready to chat! 🚀">
+          </div>
+        </div>
+
+        <button type="submit" class="btn-auth-submit btn-emerald">
+          <i class="fa-solid fa-user-plus"></i> Create Account & Chat
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== INCOMING CALL RINGING MODAL ==================== -->
+  <div class="modal-overlay" id="incomingCallModal">
+    <div class="modal-card call-ring-card">
+      <div class="call-pulse-ring">
+        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=caller" id="incomingCallerAvatar" class="call-avatar-lg" alt="Caller Avatar">
+      </div>
+      <h3 id="incomingCallerName">Incoming Call</h3>
+      <span class="call-type-badge" id="incomingCallTypeBadge"><i class="fa-solid fa-phone"></i> Voice Call</span>
+
+      <div class="call-actions-row">
+        <button class="call-btn btn-decline-call" onclick="declineIncomingCall()">
+          <i class="fa-solid fa-phone-slash"></i> Decline
+        </button>
+        <button class="call-btn btn-accept-call" onclick="acceptIncomingCall()">
+          <i class="fa-solid fa-phone"></i> Accept
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ACTIVE CALL SCREEN MODAL ==================== -->
+  <div class="call-overlay-screen" id="activeCallScreen" style="display: none;">
+    <!-- Remote Main Video -->
+    <video id="remoteVideo" class="remote-video-player" autoplay playsinline></video>
+    
+    <!-- Local Picture-in-Picture Video -->
+    <div class="local-video-wrap" id="localVideoWrap">
+      <video id="localVideo" class="local-video-player" autoplay playsinline muted></video>
+      <span class="pip-label">You</span>
+    </div>
+
+    <!-- Call Overlay Info Header -->
+    <div class="call-screen-header">
+      <div class="peer-call-meta">
+        <h4 id="activeCallPeerName">In Call with User</h4>
+        <span class="call-timer-badge" id="activeCallTimer">00:00</span>
+      </div>
+    </div>
+
+    <!-- Floating Glass Controls Toolbar -->
+    <div class="call-controls-toolbar">
+      <button class="call-ctrl-btn" id="btnToggleAudio" onclick="toggleAudioMute()" title="Mute Microphone">
+        <i class="fa-solid fa-microphone" id="iconMic"></i>
+      </button>
+      <button class="call-ctrl-btn" id="btnToggleVideo" onclick="toggleVideoMute()" title="Toggle Camera">
+        <i class="fa-solid fa-video" id="iconCam"></i>
+      </button>
+      <button class="call-ctrl-btn btn-end-call-lg" onclick="hangupCurrentCall()" title="End Call">
+        <i class="fa-solid fa-phone-slash"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- Audio elements for sound notifications -->
+  <audio id="messageSendSound" src="https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3" preload="auto"></audio>
+  <audio id="messageRecvSound" src="https://assets.mixkit.co/active_storage/sfx/2354/2354-preview.mp3" preload="auto"></audio>
+  <audio id="callRingtone" src="https://assets.mixkit.co/active_storage/sfx/1360/1360-preview.mp3" loop preload="auto"></audio>
+
+  <script src="chat.js"></script>
+</body>
+</html>
